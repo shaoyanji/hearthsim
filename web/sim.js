@@ -2,7 +2,7 @@
 export const HDR = 16, STRIDE = 80;
 export const NEEDS = ['hunger', 'energy', 'bladder', 'hygiene', 'fun', 'social', 'comfort', 'room'];
 export const EV = { START: 1, DONE: 2, LEVELUP: 3, SPEAK: 4, STUCK: 5, REJECT: 6, BILL: 7, PAY: 8, PROMOTE: 9,
-  ACCIDENT: 10, PASSOUT: 11, SOCIAL: 12, LEAVE: 13, HOME: 14, BUILD: 15, NEWDAY: 16, BUFF: 17 };
+  ACCIDENT: 10, PASSOUT: 11, SOCIAL: 12, LEAVE: 13, HOME: 14, BUILD: 15, NEWDAY: 16, BUFF: 17, CMDLOG_FULL: 18 };
 export const CMD = { QUEUE: 1, SOCIAL: 2, MOVE: 3, CANCEL: 4, CANCEL_AT: 5, CLEAR: 6, PLACE: 7, SELL: 8, EDGE: 9, FLOOR: 10, AUTONOMY: 11 };
 export const ACT = { IDLE: 0, WALK: 1, ACT: 2, SOCIAL: 3, PASSOUT: 4, AWAY: 5 };
 
@@ -51,7 +51,7 @@ export async function createSim(wasm, defsText) {
       let o = HDR + n * STRIDE;
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++, o += 2) rel[i * n + j] = { fr: a[o], ro: a[o + 1] };
       const tick = a[0] >>> 0;
-      return { tick, minute: a[2], day: a[3], funds: a[4], n, layoutVer: a[6], autonomy: !!a[7], sims, rel };
+      return { tick, minute: a[2], day: a[3], funds: a[4], n, layoutVer: a[6], autonomy: !!a[7], cmdLogTruncated: !!a[8], cmdLogLen: a[9], sims, rel };
     },
     events() {
       const c = x.sim_events();
@@ -63,7 +63,12 @@ export async function createSim(wasm, defsText) {
     layout() { return JSON.parse(out(x.sim_layout())); },
     memories() { return JSON.parse(out(x.sim_memories())); },
     save() { return out(x.sim_save()); },
-    /** 0 ok, 1 parse error, 2 wrong format, 3 unsupported version. Game state is untouched on failure. */
+    /** Canonical world-state hash as 16 hex chars; stable across save/load and replay. */
+    stateHash() {
+      const lo = x.sim_state_hash_lo() >>> 0, hi = x.sim_state_hash_hi() >>> 0;
+      return hi.toString(16).padStart(8, '0') + lo.toString(16).padStart(8, '0');
+    },
+    /** 0 ok, 1 invalid/corrupt, 2 wrong format, 3 unsupported version, 4 defs mismatch. Game state is untouched on failure. */
     load(text) {
       const [p, l] = put(text);
       const r = x.sim_load(p, l);

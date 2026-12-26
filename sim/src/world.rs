@@ -38,6 +38,10 @@ pub const EV_HOME: i32 = 14;
 pub const EV_BUILD: i32 = 15;
 pub const EV_NEWDAY: i32 = 16;
 pub const EV_BUFF: i32 = 17;
+pub const EV_CMDLOG_FULL: i32 = 18;
+/// Replay log capacity. Hitting it sets `cmd_log_truncated` and emits
+/// EV_CMDLOG_FULL once, instead of silently diverging from replay.
+pub const CMD_LOG_MAX: usize = 50_000;
 
 pub const REJ_BUSY: i32 = 1;
 pub const REJ_SKILL: i32 = 2;
@@ -172,6 +176,9 @@ pub struct World {
     pub mem: Vec<Mem>,
     pub log: Vec<LogEntry>,
     pub cmd_log: Vec<(u64, Cmd)>,
+    /// True once the replay log filled up and stopped recording.
+    #[serde(default)]
+    pub cmd_log_truncated: bool,
     pub layout_ver: u32,
     #[serde(skip)]
     pub occ: Vec<i16>,
@@ -221,6 +228,7 @@ impl World {
             mem: vec![],
             log: vec![],
             cmd_log: vec![],
+            cmd_log_truncated: false,
             layout_ver: 1,
             occ: vec![],
             events: vec![],
@@ -322,7 +330,8 @@ impl World {
         self.relink(d);
     }
 
-    /// Rebuild caches after load or defs change. Drops objects whose definition vanished.
+    /// Rebuild caches after load. Callers validate first (see `validate`), so
+    /// no object definition is missing here; the retain is a safety net only.
     pub fn relink(&mut self, d: &Defs) {
         self.objects.retain_mut(|o| match d.obj_idx(&o.def) {
             Some(i) => {
@@ -335,6 +344,168 @@ impl World {
             s.xp.resize(d.skills.len(), 0);
         }
         self.rebuild_occ(d);
+    }
+
+    /// Structural validation of a loaded world against the active defs.
+    /// Runs before `relink`; anything the tick/snapshot code indexes unchecked
+    /// is range-checked here so a corrupt or crafted save returns an error
+    /// instead of aborting the WASM module (panic = "abort").
+    pub fn validate(&self, d: &Defs) -> Result<(), String> {
+        let bad = |what: &str| Err(format!("invalid save: {what}"));
+        let n = self.sims.len();
+        if n == 0 || n > u8::MAX as usize {
+            return bad("sim count out of range");
+        }
+        if self.floors.len() != (N * N) as usize
+            || self.hwall.len() != (N * (N + 1)) as usize
+            || self.vwall.len() != (N * (N + 1)) as usize
+        {
+            return bad("lot arrays have wrong length");
+        }
+        if self.floors.iter().any(|f| *f as usize >= d.floors.len()) {
+            return bad("floor index out of range");
+        }
+        if self.hwall.iter().chain(self.vwall.iter()).any(|e| *e > EDGE_WINDOW) {
+            return bad("wall edge value out of range");
+        }
+        if self.rel.len() != n * n {
+            return bad("relationship table has wrong length");
+        }
+        if self.rel.iter().flatten().any(|v| !(-100..=100).contains(v)) {
+            return bad("relationship value out of range");
+        }
+        if self.next_obj == 0 {
+            return bad("next_obj is zero");
+        }
+        // Objects: unique ids below next_obj, known def, in bounds, no overlap.
+        let mut occ = vec![-1i16; (N * N) as usize];
+        for (i, o) in self.objects.iter().enumerate() {
+            if o.id == 0 || o.id >= self.next_obj {
+                return bad("object id out of range");
+            }
+            if self.objects[..i].iter().any(|p| p.id == o.id) {
+                return bad("duplicate object id");
+            }
+            let Some(di) = d.obj_idx(&o.def) else {
+                return bad("object definition not in active defs");
+            };
+            if o.rot >= 4 {
+                return bad("object rotation out of range");
+            }
+            if o.user.is_some_and(|u| u as usize >= n) {
+                return bad("object user out of range");
+            }
+            let def = &d.objects[di];
+            let (w, h) = if o.rot % 2 == 0 { (def.w, def.h) } else { (def.h, def.w) };
+            if w < 1 || h < 1 || !inb(o.x, o.y) || !inb(o.x + w - 1, o.y + h - 1) {
+                return bad("object out of bounds");
+            }
+            for yy in o.y..o.y + h {
+                for xx in o.x..o.x + w {
+                    let cell = &mut occ[(yy * N + xx) as usize];
+                    if *cell >= 0 {
+                        return bad("objects overlap");
+                    }
+                    *cell = i as i16;
+                }
+            }
+        }
+        let act_ok = |a: &Act, self_idx: usize| -> bool {
+            match *a {
+                Act::Obj { obj, inter } => self
+                    .obj_index(obj)
+                    .and_then(|oi| d.obj_idx(&self.objects[oi].def))
+                    .is_some_and(|di| (inter as usize) < d.objects[di].interactions.len()),
+                Act::Social { target, .. } => (target as usize) < n && target as usize != self_idx,
+                Act::Move { x, y } => inb(x as i32, y as i32),
+                Act::Work | Act::PassOut => true,
+            }
+        };
+        for (i, s) in self.sims.iter().enumerate() {
+            if s.tx as i32 >= N || s.ty as i32 >= N || s.face >= 8 {
+                return bad("sim position/facing out of range");
+            }
+            if !(0..N * 1000).contains(&s.x) || !(0..N * 1000).contains(&s.y) {
+                return bad("sim coordinates out of range");
+            }
+            if s.decay.iter().any(|v| !(0..=10_000).contains(v)) {
+                return bad("need decay out of range");
+            }
+            if s.needs.iter().any(|v| !(0..=100_000).contains(v)) {
+                return bad("need value out of range");
+            }
+            if s.xp.len() != d.skills.len() || s.xp.iter().any(|v| *v < 0) {
+                return bad("skill xp out of range");
+            }
+            if s.likes.iter().any(|k| *k >= d.skills.len()) {
+                return bad("liked skill out of range");
+            }
+            if s.traits.iter().any(|t| !d.traits.iter().any(|td| &td.id == t)) {
+                return bad("trait not in active defs");
+            }
+            if let Some(j) = &s.job {
+                match d.job(&j.id) {
+                    Some(jd) if (j.level as usize) < jd.levels.len() => {}
+                    _ => return bad("job not in active defs or level out of range"),
+                }
+            }
+            if s.buffs.iter().any(|(b, left)| *b as usize >= d.buffs.len() || *left == 0) {
+                return bad("buff index/timer out of range");
+            }
+            if s.queue.len() > QUEUE_MAX || s.queue.iter().any(|a| !act_ok(a, i)) {
+                return bad("queued action out of range");
+            }
+            if let Some(c) = &s.cur {
+                if c.phase > 1 || c.left > c.total || !act_ok(&c.act, i) {
+                    return bad("current action out of range");
+                }
+                if c.goal.0 as i32 >= N || c.goal.1 as i32 >= N {
+                    return bad("action goal out of range");
+                }
+            }
+            if s.path.iter().any(|(x, y)| *x as i32 >= N || *y as i32 >= N) {
+                return bad("path tile out of range");
+            }
+            if s.recent.iter().any(|(k, _)| {
+                let (di, ii) = ((*k / 64) as usize, (*k % 64) as usize);
+                di >= d.objects.len() || ii >= d.objects[di].interactions.len()
+            }) {
+                return bad("recent-action key out of range");
+            }
+        }
+        if self.mem.iter().any(|m| m.a as usize >= n || m.b as usize >= n) {
+            return bad("memory sim index out of range");
+        }
+        // Replay log: ticks monotonic and not from the future; command
+        // operands in range for the active defs.
+        let mut prev = 0u64;
+        for (at, c) in &self.cmd_log {
+            if *at < prev || *at > self.tick + 1 {
+                return bad("command log tick out of range");
+            }
+            prev = *at;
+            // Operands are not range-checked here: rejected commands are
+            // logged too, and apply() re-checks every operand on replay.
+            let _ = c;
+        }
+        if self.cmd_log.len() > CMD_LOG_MAX {
+            return bad("command log too long");
+        }
+        Ok(())
+    }
+
+    /// Hash of the canonical world state, for determinism checks in-browser
+    /// and across renderers. Excludes layout_ver (bumped on load), pending
+    /// commands and undrained events, so the same state hashes identically
+    /// before save, after load, and after replay.
+    pub fn state_hash(&self) -> u64 {
+        let mut w = self.clone();
+        w.layout_ver = 0;
+        w.pending.clear();
+        w.events.clear();
+        w.occ.clear();
+        let bytes = serde_json::to_vec(&w).unwrap_or_default();
+        crate::defs::fingerprint(&bytes)
     }
 
     pub fn dims(&self, d: &Defs, o: &Object) -> (i32, i32) {
@@ -401,7 +572,10 @@ impl World {
         let sum: i64 = s.needs.iter().zip(MOOD_W.iter()).map(|(n, w)| *n as i64 * w).sum();
         let mut m = (sum / 100_000) as i32;
         for (b, _) in &s.buffs {
-            m += d.buffs[*b as usize].mood;
+            // Validated on load; get() keeps a stray index from aborting WASM.
+            if let Some(bd) = d.buffs.get(*b as usize) {
+                m += bd.mood;
+            }
         }
         if self.funds < 0 {
             m -= 8;
@@ -450,8 +624,11 @@ impl World {
 
     fn flush_at(&mut self, d: &Defs, at: u64) {
         for c in std::mem::take(&mut self.pending) {
-            if self.cmd_log.len() < 50_000 {
+            if self.cmd_log.len() < CMD_LOG_MAX {
                 self.cmd_log.push((at, c));
+            } else if !self.cmd_log_truncated {
+                self.cmd_log_truncated = true;
+                self.ev(EV_CMDLOG_FULL, CMD_LOG_MAX as i32, 0, 0);
             }
             self.apply(d, c);
         }

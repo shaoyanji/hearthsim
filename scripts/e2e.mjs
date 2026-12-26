@@ -109,6 +109,20 @@ assert.equal(JSON.parse(text).format, 'hearthsim'); pass('export downloads a ver
 const bad = await page.evaluate(() => __hearth.sim.load('{"format":"nope"}')); assert.equal(bad, 2);
 const bad2 = await page.evaluate(() => __hearth.sim.load('{"format":"hearthsim","version":99,"world":{}}')); assert.equal(bad2, 3);
 assert.equal(await page.evaluate((t) => __hearth.sim.load(t), text), 0); pass('import validates and loads');
+// Defs-fingerprint mismatch and corrupt saves are refused, state untouched.
+const guard = await page.evaluate((t) => {
+  const sim = __hearth.sim, before = sim.stateHash();
+  const v = JSON.parse(t); v.defs_fingerprint = '0000000000000000';
+  const mismatch = sim.load(JSON.stringify(v));
+  const w = JSON.parse(t); w.world.rel = []; w.world.sims[0].buffs = [[999, 100]];
+  const corrupt = sim.load(JSON.stringify(w));
+  return { mismatch, corrupt, unchanged: sim.stateHash() === before, hash: before };
+}, text);
+assert.equal(guard.mismatch, 4, 'defs mismatch refused');
+assert.equal(guard.corrupt, 1, 'corrupt save refused');
+assert(guard.unchanged, 'failed loads leave state untouched');
+assert.match(guard.hash, /^[0-9a-f]{16}$/);
+pass('save safety: mismatch/corrupt refused, hash stable');
 
 // Service worker caches the app; it then works offline.
 await page.evaluate(() => navigator.serviceWorker.ready);

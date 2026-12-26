@@ -36,4 +36,5 @@ See SPEC.md for the original spec and the notes below for what differs.
 ## Notes
 - 1 game minute = 5 ticks; a day is 12 real minutes at 1x. Speeds: 1x, 3x, Ultra (20x).
 - Snapshot output is a flat i32 array each frame, plus an events queue. Static layout (walls, floors, objects) is re-sent only when `layout_ver` changes.
+- Saves record the defs fingerprint they were made under; loading under different content (e.g. a mod) is refused instead of silently dropping objects, and corrupt saves are validated before they can abort the WASM module. `sim.stateHash()` gives a canonical world-state hash, stable across save/load and replay. The replay command log caps at 50,000 entries and signals (`cmdLogTruncated` in the snapshot) instead of truncating silently.
 - Out of v1 scope and not built: aging, multi-floor, 3D, multiplayer, pets, weather.

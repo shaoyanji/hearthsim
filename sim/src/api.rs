@@ -151,6 +151,8 @@ pub fn snapshot(d: &Defs, w: &World) -> Vec<i32> {
     v[5] = n as i32;
     v[6] = w.layout_ver as i32;
     v[7] = w.autonomy as i32;
+    v[8] = w.cmd_log_truncated as i32; // replay log full: divergence signal
+    v[9] = w.cmd_log.len() as i32;
     for (i, s) in w.sims.iter().enumerate() {
         let o = HDR + i * SIM_STRIDE;
         let r = &mut v[o..o + SIM_STRIDE];
@@ -189,7 +191,7 @@ pub fn snapshot(d: &Defs, w: &World) -> Vec<i32> {
         r[8] = w.mood(d, s);
         r[9..17].copy_from_slice(&s.needs);
         for k in 0..d.skills.len().min(8) {
-            let (l, pct) = level_of(s.xp[k]);
+            let (l, pct) = level_of(s.xp.get(k).copied().unwrap_or(0));
             r[17 + k] = l as i32;
             r[25 + k] = pct;
         }
@@ -268,32 +270,90 @@ pub extern "C" fn sim_out_ptr() -> *const u8 {
     OUT.with(|o| o.borrow().as_ptr())
 }
 
-#[no_mangle]
-pub extern "C" fn sim_save() -> u32 {
-    let s = with(|g| serde_json::json!({"format":"hearthsim","version":1,"world":g.world}).to_string()).unwrap_or_default();
-    set_out(s)
+/// Serialize a save: versioned envelope plus the defs fingerprint the world
+/// was built under, so load can refuse content mismatches explicitly.
+pub fn save_string(defs: &Defs, world: &World) -> String {
+    serde_json::json!({
+        "format": "hearthsim",
+        "version": 1,
+        "defs_version": defs.version,
+        "defs_fingerprint": defs.fingerprint,
+        "world": world,
+    })
+    .to_string()
 }
 
-/// Returns 0 on success, 1 parse error, 2 wrong format, 3 unsupported version.
-#[no_mangle]
-pub unsafe extern "C" fn sim_load(ptr: *const u8, len: u32) -> i32 {
-    let text = read_str(ptr, len);
-    let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&text) else { return 1 };
+/// Parse and validate a save against the active defs.
+/// Returns the world ready to relink, or an error code:
+/// 1 invalid/corrupt, 2 wrong format, 3 unsupported save version,
+/// 4 defs mismatch (fingerprint differs, or a legacy save references
+/// content the active defs no longer have).
+pub fn load_string(defs: &Defs, text: &str) -> Result<World, i32> {
+    let mut v: serde_json::Value = serde_json::from_str(text).map_err(|_| 1)?;
     if v.get("format").and_then(|f| f.as_str()) != Some("hearthsim") {
-        return 2;
+        return Err(2);
     }
     match v.get("version").and_then(|x| x.as_u64()) {
         Some(1) => {}
-        _ => return 3,
+        _ => return Err(3),
     }
-    let Some(wv) = v.get_mut("world").map(|w| w.take()) else { return 1 };
-    let Ok(mut world) = serde_json::from_value::<World>(wv) else { return 1 };
+    if let Some(dv) = v.get("defs_version").and_then(|x| x.as_u64()) {
+        if dv != defs.version as u64 {
+            return Err(4);
+        }
+    }
+    if let Some(fp) = v.get("defs_fingerprint").and_then(|x| x.as_str()) {
+        if fp != defs.fingerprint {
+            return Err(4);
+        }
+    }
+    let wv = v.get_mut("world").map(|w| w.take()).ok_or(1)?;
+    let mut world: World = serde_json::from_value(wv).map_err(|_| 1)?;
+    // Legacy saves carry no fingerprint: if they reference content the
+    // active defs lack, that is a defs mismatch (4), not corruption (1) --
+    // and never a silent drop of objects in relink.
+    let missing_content = world.objects.iter().any(|o| defs.obj_idx(&o.def).is_none())
+        || world.sims.iter().any(|s| {
+            s.traits.iter().any(|t| !defs.traits.iter().any(|td| &td.id == t))
+                || s.job.as_ref().is_some_and(|j| defs.job(&j.id).is_none())
+        });
+    if missing_content {
+        return Err(4);
+    }
+    world.validate(defs).map_err(|_| 1)?;
+    world.relink(defs);
+    world.layout_ver = world.layout_ver.wrapping_add(1);
+    Ok(world)
+}
+
+#[no_mangle]
+pub extern "C" fn sim_save() -> u32 {
+    let s = with(|g| save_string(&g.defs, &g.world)).unwrap_or_default();
+    set_out(s)
+}
+
+/// State hash (see World::state_hash), split lo/hi for JS.
+#[no_mangle]
+pub extern "C" fn sim_state_hash_lo() -> u32 {
+    with(|g| g.world.state_hash() as u32).unwrap_or(0)
+}
+#[no_mangle]
+pub extern "C" fn sim_state_hash_hi() -> u32 {
+    with(|g| (g.world.state_hash() >> 32) as u32).unwrap_or(0)
+}
+
+/// Returns 0 on success, 1 invalid/corrupt, 2 wrong format,
+/// 3 unsupported save version, 4 defs mismatch. Game state is untouched
+/// on failure.
+#[no_mangle]
+pub unsafe extern "C" fn sim_load(ptr: *const u8, len: u32) -> i32 {
+    let text = read_str(ptr, len);
     let defs = current_defs();
-    world.relink(&defs);
-    if world.sims.is_empty() || world.floors.len() != 1024 || world.hwall.len() != 1056 || world.vwall.len() != 1056 {
-        return 1;
+    match load_string(&defs, &text) {
+        Ok(world) => {
+            GAME.with(|g| *g.borrow_mut() = Some(Game { defs, world }));
+            0
+        }
+        Err(code) => code,
     }
-    world.layout_ver += 1;
-    GAME.with(|g| *g.borrow_mut() = Some(Game { defs, world }));
-    0
 }
