@@ -1,0 +1,995 @@
+{
+ "version": 1,
+ "floors": [
+  {
+   "id": "grass",
+   "name": "Grass",
+   "price": 0,
+   "color": "#4c7a4c"
+  },
+  {
+   "id": "wood",
+   "name": "Wood",
+   "price": 4,
+   "color": "#a97c50"
+  },
+  {
+   "id": "tile",
+   "name": "Tile",
+   "price": 6,
+   "color": "#b8c4cc"
+  },
+  {
+   "id": "carpet",
+   "name": "Carpet",
+   "price": 5,
+   "color": "#7a5c8a"
+  },
+  {
+   "id": "stone",
+   "name": "Stone",
+   "price": 3,
+   "color": "#8d8d8d"
+  }
+ ],
+ "build": {
+  "wall": 12,
+  "door": 60,
+  "window": 45
+ },
+ "buffs": [
+  {
+   "id": "well_fed",
+   "name": "Well Fed",
+   "mood": 8,
+   "minutes": 180
+  },
+  {
+   "id": "rested",
+   "name": "Rested",
+   "mood": 10,
+   "minutes": 300
+  },
+  {
+   "id": "fresh",
+   "name": "Fresh",
+   "mood": 6,
+   "minutes": 240
+  },
+  {
+   "id": "entertained",
+   "name": "Entertained",
+   "mood": 6,
+   "minutes": 150
+  },
+  {
+   "id": "inspired",
+   "name": "Inspired",
+   "mood": 8,
+   "minutes": 240
+  },
+  {
+   "id": "good_chat",
+   "name": "Good Chat",
+   "mood": 5,
+   "minutes": 120
+  },
+  {
+   "id": "flirty",
+   "name": "Flirty",
+   "mood": 8,
+   "minutes": 150
+  },
+  {
+   "id": "argument",
+   "name": "Heated Argument",
+   "mood": -10,
+   "minutes": 240
+  },
+  {
+   "id": "embarrassed",
+   "name": "Embarrassed",
+   "mood": -20,
+   "minutes": 180
+  },
+  {
+   "id": "exhausted",
+   "name": "Exhausted",
+   "mood": -15,
+   "minutes": 240
+  },
+  {
+   "id": "promoted",
+   "name": "Promoted",
+   "mood": 15,
+   "minutes": 480
+  },
+  {
+   "id": "late",
+   "name": "Late for Work",
+   "mood": -8,
+   "minutes": 240
+  }
+ ],
+ "skills": [
+  "cooking",
+  "logic",
+  "charisma",
+  "mechanical",
+  "creativity"
+ ],
+ "traits": [
+  {
+   "id": "foodie",
+   "name": "Foodie",
+   "decay": {
+    "hunger": 125
+   },
+   "likes": "cooking"
+  },
+  {
+   "id": "glutton",
+   "name": "Glutton",
+   "decay": {
+    "hunger": 140
+   }
+  },
+  {
+   "id": "neat",
+   "name": "Neat",
+   "decay": {
+    "hygiene": 140
+   }
+  },
+  {
+   "id": "lazy",
+   "name": "Lazy",
+   "decay": {
+    "energy": 130
+   }
+  },
+  {
+   "id": "outgoing",
+   "name": "Outgoing",
+   "decay": {
+    "social": 150
+   },
+   "likes": "charisma"
+  },
+  {
+   "id": "geek",
+   "name": "Geek",
+   "decay": {
+    "social": 80
+   },
+   "likes": "logic"
+  },
+  {
+   "id": "artistic",
+   "name": "Artistic",
+   "decay": {
+    "fun": 120
+   },
+   "likes": "creativity"
+  },
+  {
+   "id": "handy",
+   "name": "Handy",
+   "likes": "mechanical"
+  }
+ ],
+ "jobs": [
+  {
+   "id": "cook",
+   "name": "Restaurant",
+   "skill": "cooking",
+   "start": 10,
+   "hours": 8,
+   "days": 5,
+   "xp_per_day": 8,
+   "levels": [
+    {
+     "title": "Dishwasher",
+     "wage": 7,
+     "skill_level": 0
+    },
+    {
+     "title": "Line Cook",
+     "wage": 10,
+     "skill_level": 1
+    },
+    {
+     "title": "Sous Chef",
+     "wage": 15,
+     "skill_level": 4
+    },
+    {
+     "title": "Head Chef",
+     "wage": 24,
+     "skill_level": 7
+    }
+   ]
+  },
+  {
+   "id": "programmer",
+   "name": "Tech Company",
+   "skill": "logic",
+   "start": 9,
+   "hours": 8,
+   "days": 5,
+   "xp_per_day": 8,
+   "levels": [
+    {
+     "title": "Intern",
+     "wage": 9,
+     "skill_level": 0
+    },
+    {
+     "title": "Junior Dev",
+     "wage": 14,
+     "skill_level": 2
+    },
+    {
+     "title": "Developer",
+     "wage": 20,
+     "skill_level": 4
+    },
+    {
+     "title": "Tech Lead",
+     "wage": 30,
+     "skill_level": 7
+    }
+   ]
+  },
+  {
+   "id": "student",
+   "name": "School",
+   "skill": "logic",
+   "start": 8,
+   "hours": 7,
+   "days": 5,
+   "xp_per_day": 12,
+   "levels": [
+    {
+     "title": "Student",
+     "wage": 3,
+     "skill_level": 0
+    },
+    {
+     "title": "Honor Student",
+     "wage": 4,
+     "skill_level": 3
+    }
+   ]
+  }
+ ],
+ "household": [
+  {
+   "name": "Ada",
+   "color": "#e07a5f",
+   "traits": [
+    "foodie",
+    "neat"
+   ],
+   "job": "cook"
+  },
+  {
+   "name": "Ben",
+   "color": "#3d85c6",
+   "traits": [
+    "geek",
+    "lazy"
+   ],
+   "job": "programmer"
+  },
+  {
+   "name": "Cleo",
+   "color": "#9b5de5",
+   "traits": [
+    "outgoing",
+    "artistic"
+   ],
+   "job": "student"
+  },
+  {
+   "name": "Dev",
+   "color": "#f2b134",
+   "traits": [
+    "handy",
+    "glutton"
+   ]
+  }
+ ],
+ "objects": [
+  {
+   "id": "fridge",
+   "name": "Fridge",
+   "price": 900,
+   "comfort": 0,
+   "fun": 0,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "fridge",
+   "color": "#d9e2e8",
+   "category": "Kitchen",
+   "interactions": [
+    {
+     "id": "snack",
+     "name": "Grab Snack",
+     "anim": "eat",
+     "duration": 25,
+     "sound": "munch",
+     "needs": {
+      "hunger": 30
+     },
+     "cost": 2,
+     "max_need": {
+      "hunger": 85
+     }
+    }
+   ]
+  },
+  {
+   "id": "stove",
+   "name": "Stove",
+   "price": 700,
+   "comfort": 0,
+   "fun": 2,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "stove",
+   "color": "#505a63",
+   "category": "Kitchen",
+   "interactions": [
+    {
+     "id": "cook",
+     "name": "Cook Meal",
+     "anim": "cook",
+     "duration": 90,
+     "sound": "sizzle",
+     "needs": {
+      "hunger": 65
+     },
+     "skill": "cooking",
+     "xp": 10,
+     "cost": 6,
+     "buff": "well_fed",
+     "max_need": {
+      "hunger": 80
+     }
+    },
+    {
+     "id": "gourmet",
+     "name": "Cook Gourmet Meal",
+     "anim": "cook",
+     "duration": 140,
+     "sound": "sizzle",
+     "needs": {
+      "hunger": 85,
+      "fun": 10
+     },
+     "skill": "cooking",
+     "xp": 20,
+     "cost": 15,
+     "buff": "well_fed",
+     "min_skill": {
+      "cooking": 3
+     },
+     "max_need": {
+      "hunger": 80
+     }
+    }
+   ]
+  },
+  {
+   "id": "sink",
+   "name": "Sink",
+   "price": 250,
+   "comfort": 0,
+   "fun": 0,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "sink",
+   "color": "#9fb4c2",
+   "category": "Kitchen",
+   "interactions": [
+    {
+     "id": "wash",
+     "name": "Wash Hands",
+     "anim": "wash",
+     "duration": 15,
+     "sound": "splash",
+     "needs": {
+      "hygiene": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "bookshelf",
+   "name": "Bookshelf",
+   "price": 300,
+   "comfort": 0,
+   "fun": 4,
+   "room": 2,
+   "w": 1,
+   "h": 1,
+   "shape": "bookshelf",
+   "color": "#7b5236",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "read",
+     "name": "Read a Book",
+     "anim": "read",
+     "duration": 120,
+     "sound": "page",
+     "needs": {
+      "fun": 25
+     },
+     "skill": "logic",
+     "xp": 10
+    },
+    {
+     "id": "study",
+     "name": "Study",
+     "anim": "read",
+     "duration": 150,
+     "sound": "page",
+     "needs": {
+      "fun": 5
+     },
+     "skill": "logic",
+     "xp": 20,
+     "min_skill": {
+      "logic": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "plant",
+   "name": "Potted Plant",
+   "price": 60,
+   "comfort": 0,
+   "fun": 0,
+   "room": 4,
+   "w": 1,
+   "h": 1,
+   "shape": "plant",
+   "color": "#3c8d4a",
+   "category": "Decor",
+   "interactions": [
+    {
+     "id": "tend",
+     "name": "Tend Plant",
+     "anim": "wash",
+     "duration": 20,
+     "sound": "splash",
+     "needs": {
+      "fun": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": "lamp",
+   "name": "Floor Lamp",
+   "price": 80,
+   "comfort": 0,
+   "fun": 0,
+   "room": 3,
+   "w": 1,
+   "h": 1,
+   "shape": "lamp",
+   "color": "#f2d98d",
+   "category": "Decor",
+   "interactions": []
+  },
+  {
+   "id": "sofa",
+   "name": "Sofa",
+   "price": 650,
+   "comfort": 8,
+   "fun": 2,
+   "room": 1,
+   "w": 2,
+   "h": 1,
+   "shape": "sofa",
+   "color": "#b4545a",
+   "category": "Comfort",
+   "interactions": [
+    {
+     "id": "sit",
+     "name": "Sit and Relax",
+     "anim": "sit",
+     "duration": 80,
+     "sound": "sit",
+     "needs": {
+      "comfort": 30,
+      "energy": 5
+     },
+     "max_need": {
+      "comfort": 90
+     }
+    },
+    {
+     "id": "nap",
+     "name": "Nap on Sofa",
+     "anim": "sleep",
+     "duration": 300,
+     "sound": "sleep",
+     "needs": {
+      "energy": 28,
+      "comfort": 15
+     },
+     "max_need": {
+      "energy": 60
+     },
+     "buff": "rested"
+    }
+   ]
+  },
+  {
+   "id": "tv",
+   "name": "Television",
+   "price": 800,
+   "comfort": 0,
+   "fun": 8,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "tv",
+   "color": "#1f2630",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "watch",
+     "name": "Watch TV",
+     "anim": "tv",
+     "duration": 120,
+     "sound": "tv",
+     "needs": {
+      "fun": 40,
+      "comfort": 3
+     },
+     "buff": "entertained",
+     "max_need": {
+      "fun": 85
+     }
+    }
+   ]
+  },
+  {
+   "id": "armchair",
+   "name": "Armchair",
+   "price": 400,
+   "comfort": 6,
+   "fun": 1,
+   "room": 1,
+   "w": 1,
+   "h": 1,
+   "shape": "armchair",
+   "color": "#6b8f71",
+   "category": "Comfort",
+   "interactions": [
+    {
+     "id": "relax",
+     "name": "Relax",
+     "anim": "sit",
+     "duration": 90,
+     "sound": "sit",
+     "needs": {
+      "comfort": 35,
+      "fun": 5
+     },
+     "max_need": {
+      "comfort": 90
+     }
+    }
+   ]
+  },
+  {
+   "id": "chess",
+   "name": "Chess Table",
+   "price": 250,
+   "comfort": 2,
+   "fun": 6,
+   "room": 1,
+   "w": 1,
+   "h": 1,
+   "shape": "chess",
+   "color": "#caa472",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "chess",
+     "name": "Play Chess",
+     "anim": "chess",
+     "duration": 120,
+     "sound": "click",
+     "needs": {
+      "fun": 25
+     },
+     "skill": "logic",
+     "xp": 14
+    },
+    {
+     "id": "chess_hard",
+     "name": "Play Hard Chess",
+     "anim": "chess",
+     "duration": 150,
+     "sound": "click",
+     "needs": {
+      "fun": 30
+     },
+     "skill": "logic",
+     "xp": 28,
+     "min_skill": {
+      "logic": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "phone",
+   "name": "Telephone",
+   "price": 60,
+   "comfort": 0,
+   "fun": 3,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "phone",
+   "color": "#2d2d2d",
+   "category": "Social",
+   "interactions": [
+    {
+     "id": "call",
+     "name": "Call a Friend",
+     "anim": "phone",
+     "duration": 80,
+     "sound": "ring",
+     "needs": {
+      "social": 30,
+      "fun": 5
+     },
+     "effect": "call"
+    }
+   ]
+  },
+  {
+   "id": "computer",
+   "name": "Computer",
+   "price": 1100,
+   "comfort": 3,
+   "fun": 7,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "computer",
+   "color": "#aab4be",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "web",
+     "name": "Browse the Web",
+     "anim": "computer",
+     "duration": 100,
+     "sound": "type",
+     "needs": {
+      "fun": 25
+     },
+     "skill": "logic",
+     "xp": 4
+    },
+    {
+     "id": "freelance",
+     "name": "Freelance Coding",
+     "anim": "computer",
+     "duration": 160,
+     "sound": "type",
+     "needs": {
+      "fun": -5,
+      "energy": -4
+     },
+     "skill": "logic",
+     "xp": 15,
+     "min_skill": {
+      "logic": 2
+     },
+     "income": {
+      "base": 25,
+      "skill": "logic",
+      "per_level": 15
+     }
+    }
+   ]
+  },
+  {
+   "id": "easel",
+   "name": "Easel",
+   "price": 200,
+   "comfort": 0,
+   "fun": 6,
+   "room": 2,
+   "w": 1,
+   "h": 1,
+   "shape": "easel",
+   "color": "#d8c7a0",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "paint",
+     "name": "Paint a Picture",
+     "anim": "paint",
+     "duration": 150,
+     "sound": "brush",
+     "needs": {
+      "fun": 20
+     },
+     "skill": "creativity",
+     "xp": 16,
+     "buff": "inspired",
+     "income": {
+      "base": 15,
+      "skill": "creativity",
+      "per_level": 20
+     }
+    }
+   ]
+  },
+  {
+   "id": "mirror",
+   "name": "Standing Mirror",
+   "price": 150,
+   "comfort": 0,
+   "fun": 1,
+   "room": 2,
+   "w": 1,
+   "h": 1,
+   "shape": "mirror",
+   "color": "#bfe3f0",
+   "category": "Decor",
+   "interactions": [
+    {
+     "id": "speech",
+     "name": "Practice Speech",
+     "anim": "mirror",
+     "duration": 80,
+     "sound": "blip",
+     "needs": {
+      "fun": 5
+     },
+     "skill": "charisma",
+     "xp": 12
+    }
+   ]
+  },
+  {
+   "id": "stereo",
+   "name": "Stereo",
+   "price": 500,
+   "comfort": 0,
+   "fun": 7,
+   "room": 1,
+   "w": 1,
+   "h": 1,
+   "shape": "stereo",
+   "color": "#3a3f47",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "dance",
+     "name": "Dance",
+     "anim": "dance",
+     "duration": 100,
+     "sound": "music",
+     "needs": {
+      "fun": 35,
+      "energy": -8
+     },
+     "skill": "charisma",
+     "xp": 10
+    },
+    {
+     "id": "listen",
+     "name": "Listen to Music",
+     "anim": "music",
+     "duration": 120,
+     "sound": "music",
+     "needs": {
+      "fun": 25,
+      "comfort": 8
+     },
+     "skill": "creativity",
+     "xp": 5
+    }
+   ]
+  },
+  {
+   "id": "workbench",
+   "name": "Workbench",
+   "price": 450,
+   "comfort": 0,
+   "fun": 4,
+   "room": 0,
+   "w": 1,
+   "h": 1,
+   "shape": "workbench",
+   "color": "#8a6b3e",
+   "category": "Fun",
+   "interactions": [
+    {
+     "id": "tinker",
+     "name": "Tinker",
+     "anim": "fix",
+     "duration": 120,
+     "sound": "clank",
+     "needs": {
+      "fun": 15
+     },
+     "skill": "mechanical",
+     "xp": 14
+    },
+    {
+     "id": "gadget",
+     "name": "Build Gadget",
+     "anim": "fix",
+     "duration": 180,
+     "sound": "clank",
+     "needs": {
+      "fun": 10,
+      "energy": -5
+     },
+     "skill": "mechanical",
+     "xp": 30,
+     "min_skill": {
+      "mechanical": 3
+     },
+     "income": {
+      "base": 30,
+      "skill": "mechanical",
+      "per_level": 12
+     }
+    }
+   ]
+  },
+  {
+   "id": "bed",
+   "name": "Single Bed",
+   "price": 500,
+   "comfort": 7,
+   "fun": 0,
+   "room": 1,
+   "w": 1,
+   "h": 2,
+   "shape": "bed",
+   "color": "#5a7fb8",
+   "category": "Comfort",
+   "interactions": [
+    {
+     "id": "sleep",
+     "name": "Sleep",
+     "anim": "sleep",
+     "duration": 2400,
+     "sound": "snore",
+     "needs": {
+      "energy": 100,
+      "comfort": 10
+     },
+     "max_need": {
+      "energy": 70
+     },
+     "until": "energy",
+     "buff": "rested"
+    },
+    {
+     "id": "nap",
+     "name": "Nap",
+     "anim": "sleep",
+     "duration": 600,
+     "sound": "sleep",
+     "needs": {
+      "energy": 30
+     },
+     "max_need": {
+      "energy": 85
+     }
+    }
+   ]
+  },
+  {
+   "id": "bathtub",
+   "name": "Bathtub",
+   "price": 900,
+   "comfort": 5,
+   "fun": 3,
+   "room": 3,
+   "w": 2,
+   "h": 1,
+   "shape": "bathtub",
+   "color": "#e9eef2",
+   "category": "Bathroom",
+   "interactions": [
+    {
+     "id": "bath",
+     "name": "Take Bath",
+     "anim": "bath",
+     "duration": 150,
+     "sound": "splash",
+     "needs": {
+      "hygiene": 100,
+      "comfort": 20,
+      "fun": 15
+     },
+     "buff": "fresh",
+     "max_need": {
+      "hygiene": 80
+     }
+    }
+   ]
+  },
+  {
+   "id": "shower",
+   "name": "Shower",
+   "price": 600,
+   "comfort": 0,
+   "fun": 0,
+   "room": 1,
+   "w": 1,
+   "h": 1,
+   "shape": "shower",
+   "color": "#cfe0ea",
+   "category": "Bathroom",
+   "interactions": [
+    {
+     "id": "shower",
+     "name": "Take Shower",
+     "anim": "shower",
+     "duration": 60,
+     "sound": "splash",
+     "needs": {
+      "hygiene": 90
+     },
+     "buff": "fresh",
+     "max_need": {
+      "hygiene": 80
+     }
+    }
+   ]
+  },
+  {
+   "id": "toilet",
+   "name": "Toilet",
+   "price": 300,
+   "comfort": 0,
+   "fun": 0,
+   "room": -1,
+   "w": 1,
+   "h": 1,
+   "shape": "toilet",
+   "color": "#f2f2f2",
+   "category": "Bathroom",
+   "interactions": [
+    {
+     "id": "use",
+     "name": "Use Toilet",
+     "anim": "toilet",
+     "duration": 35,
+     "sound": "flush",
+     "needs": {
+      "bladder": 100,
+      "hygiene": -5
+     },
+     "max_need": {
+      "bladder": 85
+     }
+    }
+   ]
+  }
+ ]
+}
