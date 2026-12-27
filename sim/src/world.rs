@@ -416,7 +416,11 @@ impl World {
                     .obj_index(obj)
                     .and_then(|oi| d.obj_idx(&self.objects[oi].def))
                     .is_some_and(|di| (inter as usize) < d.objects[di].interactions.len()),
-                Act::Social { target, .. } => (target as usize) < n && target as usize != self_idx,
+                // Social kinds are 0..=4; anything else would index past
+                // the JS speech lines when EV_SPEAK fires.
+                Act::Social { target, kind } => {
+                    (target as usize) < n && target as usize != self_idx && kind <= 4
+                }
                 Act::Move { x, y } => inb(x as i32, y as i32),
                 Act::Work | Act::PassOut => true,
             }
@@ -466,9 +470,14 @@ impl World {
             if s.path.iter().any(|(x, y)| *x as i32 >= N || *y as i32 >= N) {
                 return bad("path tile out of range");
             }
+            // Recent keys are object_index * 64 + interaction_index, which
+            // is ambiguous once a mod gives an object 64+ interactions, so
+            // accept a key if any (object, interaction) pair encodes to it
+            // rather than decoding it back strictly.
             if s.recent.iter().any(|(k, _)| {
-                let (di, ii) = ((*k / 64) as usize, (*k % 64) as usize);
-                di >= d.objects.len() || ii >= d.objects[di].interactions.len()
+                !d.objects.iter().enumerate().any(|(di, o)| {
+                    *k >= di as u32 * 64 && (*k - di as u32 * 64) < o.interactions.len() as u32
+                })
             }) {
                 return bad("recent-action key out of range");
             }
@@ -684,7 +693,7 @@ impl World {
                 self.player_queue(si, Act::Obj { obj, inter });
             }
             Cmd::Social { sim, target, kind } => {
-                if (sim as usize) < ns && (target as usize) < ns && sim != target {
+                if (sim as usize) < ns && (target as usize) < ns && sim != target && kind <= 4 {
                     self.player_queue(sim as usize, Act::Social { target, kind });
                 }
             }

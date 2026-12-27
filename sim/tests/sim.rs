@@ -431,3 +431,34 @@ fn cmd_log_cap_is_signalled_not_silent() {
     let loaded = sim::api::load_string(&d, &sim::api::save_string(&d, &w)).unwrap();
     assert!(loaded.cmd_log_truncated);
 }
+
+#[test]
+fn review_findings_large_mod_recent_and_social_kind() {
+    use sim::api::{load_string, save_string};
+    // A mod whose last object has 65 interactions: completing interaction
+    // 64 stores recent key last*64+64, which must survive save/load.
+    let mut dv: serde_json::Value = serde_json::from_str(sim::defs::DEFAULT_DEFS).unwrap();
+    let objs = dv["objects"].as_array_mut().unwrap();
+    let last = objs.len() - 1;
+    let proto = objs[last]["interactions"][0].clone();
+    while objs[last]["interactions"].as_array().unwrap().len() < 65 {
+        objs[last]["interactions"].as_array_mut().unwrap().push(proto.clone());
+    }
+    let d = Defs::parse(&dv.to_string()).unwrap();
+    let mut w = World::new(3, &d);
+    w.sims[0].recent.push((last as u32 * 64 + 64, 0));
+    let save = save_string(&d, &w);
+    assert!(load_string(&d, &save).is_ok(), "valid large-mod save must reload");
+    // A recent key no (object, interaction) pair can encode is refused.
+    let mut v: serde_json::Value = serde_json::from_str(&save).unwrap();
+    v["world"]["sims"][0]["recent"] = serde_json::json!([[999999, 0]]);
+    assert_eq!(load_string(&d, &v.to_string()).unwrap_err(), 1);
+    // Out-of-range social kind in a queued action is refused, not crashed on.
+    let d0 = Defs::default_defs();
+    let w0 = World::new(3, &d0);
+    let mut v0: serde_json::Value = serde_json::from_str(&save_string(&d0, &w0)).unwrap();
+    v0["world"]["sims"][0]["queue"] = serde_json::json!([{"Social": {"target": 1, "kind": 5}}]);
+    assert_eq!(load_string(&d0, &v0.to_string()).unwrap_err(), 1);
+    v0["world"]["sims"][0]["queue"] = serde_json::json!([{"Social": {"target": 1, "kind": 4}}]);
+    assert!(load_string(&d0, &v0.to_string()).is_ok());
+}
