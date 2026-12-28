@@ -291,3 +291,174 @@ fn tick_cost_budget() {
     eprintln!("tick avg {avg:?}, worst {worst:?} (debug build)");
     assert!(avg.as_micros() < 2000);
 }
+
+#[test]
+fn defs_version_and_fingerprint() {
+    let d = Defs::default_defs();
+    assert_eq!(d.version, SUPPORTED_DEFS_VERSION);
+    assert_eq!(d.fingerprint.len(), 16);
+    // Same content, different formatting/key order: same fingerprint.
+    let v: serde_json::Value = serde_json::from_str(sim::defs::DEFAULT_DEFS).unwrap();
+    let d2 = Defs::parse(&v.to_string()).unwrap();
+    assert_eq!(d.fingerprint, d2.fingerprint);
+    // Changed content: different fingerprint. Unsupported version: rejected.
+    let mut v2 = v.clone();
+    v2["objects"][0]["price"] = serde_json::json!(999);
+    assert_ne!(d.fingerprint, Defs::parse(&v2.to_string()).unwrap().fingerprint);
+    let mut v3 = v.clone();
+    v3["version"] = serde_json::json!(99);
+    assert!(Defs::parse(&v3.to_string()).is_err());
+}
+
+#[test]
+fn save_load_roundtrip_and_defs_mismatch_refused() {
+    use sim::api::{load_string, save_string};
+    let d = Defs::default_defs();
+    let mut w = World::new(5, &d);
+    run(&mut w, &d, 500);
+    let save = save_string(&d, &w);
+    let v: serde_json::Value = serde_json::from_str(&save).unwrap();
+    assert_eq!(v["defs_fingerprint"], d.fingerprint);
+    assert_eq!(v["defs_version"], d.version);
+    let loaded = load_string(&d, &save).expect("own save loads");
+    assert_eq!(loaded.state_hash(), w.state_hash());
+    // Same save under changed defs: refused with code 4, not silently
+    // dropping objects whose definitions changed.
+    let mut dv: serde_json::Value = serde_json::from_str(sim::defs::DEFAULT_DEFS).unwrap();
+    dv["objects"][0]["price"] = serde_json::json!(999);
+    let d_mod = Defs::parse(&dv.to_string()).unwrap();
+    assert_eq!(load_string(&d_mod, &save).unwrap_err(), 4);
+    // Legacy save (no fingerprint) still loads under matching defs...
+    let mut legacy = v.clone();
+    legacy.as_object_mut().unwrap().remove("defs_fingerprint");
+    legacy.as_object_mut().unwrap().remove("defs_version");
+    assert!(load_string(&d, &legacy.to_string()).is_ok());
+    // ...but a legacy save referencing vanished content is a mismatch (4).
+    let mut dv2: serde_json::Value = serde_json::from_str(sim::defs::DEFAULT_DEFS).unwrap();
+    dv2["objects"].as_array_mut().unwrap().retain(|o| o["id"] != "fridge");
+    let d_no_fridge = Defs::parse(&dv2.to_string()).unwrap();
+    assert_eq!(load_string(&d_no_fridge, &legacy.to_string()).unwrap_err(), 4);
+}
+
+#[test]
+fn malformed_saves_error_instead_of_aborting() {
+    use sim::api::{load_string, save_string};
+    let d = Defs::default_defs();
+    let mut w = World::new(5, &d);
+    run(&mut w, &d, 200);
+    let base: serde_json::Value = serde_json::from_str(&save_string(&d, &w)).unwrap();
+    let cases: Vec<(&str, Box<dyn Fn(&mut serde_json::Value)>)> = vec![
+        ("rel truncated", Box::new(|v| { v["world"]["rel"] = serde_json::json!([]); })),
+        ("buff index", Box::new(|v| { v["world"]["sims"][0]["buffs"] = serde_json::json!([[999, 100]]); })),
+        ("queue interaction", Box::new(|v| {
+            v["world"]["sims"][0]["queue"] = serde_json::json!([{"Obj": {"obj": 1, "inter": 999}}]);
+        })),
+        ("current interaction", Box::new(|v| {
+            v["world"]["sims"][0]["cur"] = serde_json::json!({
+                "act": {"Obj": {"obj": 1, "inter": 999}},
+                "phase": 1, "left": 1, "total": 1, "auto": false, "passive": false, "goal": [8, 9]
+            });
+        })),
+        ("object user", Box::new(|v| { v["world"]["objects"][0]["user"] = serde_json::json!(99); })),
+        ("floor index", Box::new(|v| { v["world"]["floors"][0] = serde_json::json!(99); })),
+        ("wall value", Box::new(|v| { v["world"]["hwall"][0] = serde_json::json!(99); })),
+        ("sim tile", Box::new(|v| { v["world"]["sims"][0]["tx"] = serde_json::json!(99); })),
+        ("xp length", Box::new(|v| { v["world"]["sims"][0]["xp"] = serde_json::json!([0]); })),
+        ("duplicate object id", Box::new(|v| {
+            let id = v["world"]["objects"][0]["id"].clone();
+            v["world"]["objects"][1]["id"] = id;
+        })),
+        ("cmd log future tick", Box::new(|v| {
+            v["world"]["cmd_log"] = serde_json::json!([[999999999u64, {"SetAutonomy": {"on": true}}]]);
+        })),
+    ];
+    for (name, mutate) in cases {
+        let mut v = base.clone();
+        mutate(&mut v);
+        assert_eq!(load_string(&d, &v.to_string()).unwrap_err(), 1, "{name} must be refused");
+    }
+    assert_eq!(load_string(&d, "not json").unwrap_err(), 1);
+    assert_eq!(load_string(&d, "{\"format\":\"nope\"}").unwrap_err(), 2);
+    assert_eq!(
+        load_string(&d, "{\"format\":\"hearthsim\",\"version\":99,\"world\":{}}").unwrap_err(),
+        3
+    );
+}
+
+#[test]
+fn state_hash_stable_across_save_load_and_replay() {
+    use sim::api::{load_string, save_string};
+    let d = Defs::default_defs();
+    let mut a = World::new(42, &d);
+    a.push_cmd(Cmd::Queue { sim: 0, obj: 1, inter: 0 });
+    run(&mut a, &d, 3000);
+    let h = a.state_hash();
+    let b = load_string(&d, &save_string(&d, &a)).unwrap();
+    assert_eq!(b.state_hash(), h, "hash stable across save/load");
+    // Replay from seed + cmd_log reaches the same hash.
+    let mut c = World::new(42, &d);
+    let log = a.cmd_log.clone();
+    let mut it = log.iter().peekable();
+    for _ in 0..3000 {
+        while let Some((t, cmd)) = it.peek() {
+            if *t == c.tick + 1 {
+                c.push_cmd(*cmd);
+                it.next();
+            } else {
+                break;
+            }
+        }
+        c.tick(&d);
+        c.events.clear();
+    }
+    assert_eq!(c.state_hash(), h, "hash stable across replay");
+    run(&mut a, &d, 10);
+    assert_ne!(a.state_hash(), h, "hash moves with state");
+}
+
+#[test]
+fn cmd_log_cap_is_signalled_not_silent() {
+    let d = Defs::default_defs();
+    let mut w = World::new(1, &d);
+    w.cmd_log = vec![(1, Cmd::SetAutonomy { on: true }); CMD_LOG_MAX];
+    assert!(!w.cmd_log_truncated);
+    w.push_cmd(Cmd::SetAutonomy { on: false });
+    w.flush(&d);
+    assert!(w.cmd_log_truncated, "cap must be surfaced in state");
+    assert_eq!(w.cmd_log.len(), CMD_LOG_MAX);
+    assert!(w.events.iter().any(|e| e[0] == EV_CMDLOG_FULL), "cap must emit an event");
+    // The flag survives save/load so the divergence signal persists.
+    let loaded = sim::api::load_string(&d, &sim::api::save_string(&d, &w)).unwrap();
+    assert!(loaded.cmd_log_truncated);
+}
+
+#[test]
+fn review_findings_large_mod_recent_and_social_kind() {
+    use sim::api::{load_string, save_string};
+    // A mod whose last object has 65 interactions: completing interaction
+    // 64 stores recent key last*64+64, which must survive save/load.
+    let mut dv: serde_json::Value = serde_json::from_str(sim::defs::DEFAULT_DEFS).unwrap();
+    let objs = dv["objects"].as_array_mut().unwrap();
+    let last = objs.len() - 1;
+    let proto = objs[last]["interactions"][0].clone();
+    while objs[last]["interactions"].as_array().unwrap().len() < 65 {
+        objs[last]["interactions"].as_array_mut().unwrap().push(proto.clone());
+    }
+    let d = Defs::parse(&dv.to_string()).unwrap();
+    let mut w = World::new(3, &d);
+    w.sims[0].recent.push((last as u32 * 64 + 64, 0));
+    let save = save_string(&d, &w);
+    assert!(load_string(&d, &save).is_ok(), "valid large-mod save must reload");
+    // A recent key no (object, interaction) pair can encode is refused.
+    let mut v: serde_json::Value = serde_json::from_str(&save).unwrap();
+    v["world"]["sims"][0]["recent"] = serde_json::json!([[999999, 0]]);
+    assert_eq!(load_string(&d, &v.to_string()).unwrap_err(), 1);
+    // Out-of-range social kind in a queued action is refused, not crashed on.
+    let d0 = Defs::default_defs();
+    let w0 = World::new(3, &d0);
+    let mut v0: serde_json::Value = serde_json::from_str(&save_string(&d0, &w0)).unwrap();
+    v0["world"]["sims"][0]["queue"] = serde_json::json!([{"Social": {"target": 1, "kind": 5}}]);
+    assert_eq!(load_string(&d0, &v0.to_string()).unwrap_err(), 1);
+    v0["world"]["sims"][0]["queue"] = serde_json::json!([{"Social": {"target": 1, "kind": 4}}]);
+    assert!(load_string(&d0, &v0.to_string()).is_ok());
+}

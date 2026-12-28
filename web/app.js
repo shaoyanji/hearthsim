@@ -43,10 +43,18 @@ const S = app.state;
 // ---------- start / load ----------
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 sim.init(newSeed());
-let loaded = false;
+let loaded = false, loadError = 0;
+// If an autosave exists but won't load (corrupt, or made under different
+// mod defs), protect it: autosave must not overwrite it with the fresh
+// game until the player explicitly starts a new game or imports a save.
+let saveBlocked = false;
 try {
   const saved = await store.kvGet('autosave');
-  if (saved && sim.load(saved) === 0) loaded = true;
+  if (saved) {
+    loadError = sim.load(saved);
+    if (loadError === 0) loaded = true;
+    else saveBlocked = true;
+  }
 } catch (e) { console.warn('autosave unavailable', e); }
 
 function refreshLayout() {
@@ -60,6 +68,9 @@ function refreshLayout() {
 function resetView() { app.snap = sim.snapshot(); app.prev = null; refreshLayout(); S.sel = Math.min(S.sel, app.snap.n - 1); ui.rebuild(); }
 resetView();
 if (loaded) ui.toast('Loaded your autosave');
+else if (saveBlocked) ui.toast(loadError === 4
+  ? 'Your autosave was made with different game content (mod?) and was not loaded. It is protected from autosave overwrite; reset the mod or start a new game.'
+  : 'Your autosave could not be loaded and is protected from autosave overwrite. Start a new game to replace it.');
 else { ui.toast('Welcome! Click an object to give your Sim something to do.'); }
 if (!mod) renderer.cam.zoom = Math.min(1.3, Math.max(.7, innerWidth / 1100));
 { const s = app.snap.sims[0]; renderer.cam.x = 14; renderer.cam.y = 13; void s; }
@@ -74,6 +85,7 @@ app.toggleAmbient = () => { S.ambient = audio.setAmbient(!S.ambient, nightFactor
 app.cycleWalls = () => { renderer.cam.walls = (renderer.cam.walls + 1) % 3; ui.toast('Walls: ' + ['down', 'half height', 'full height'][renderer.cam.walls]); };
 app.toggleDetail = () => { S.showDetail = S.showDetail === false; };
 app.saveNow = async (toast) => {
+  if (saveBlocked) { if (toast) ui.toast('Autosave is protecting an unloadable save; start a new game to replace it'); return; }
   try { await store.kvSet('autosave', sim.save()); S.lastSave = Date.now(); if (toast) ui.toast('Game saved'); } catch (e) { ui.toast('Save failed: ' + e.message); }
 };
 app.exportSave = () => { store.downloadText(`hearthsim-day${app.snap.day + 1}.json`, sim.save()); ui.toast('Save exported'); };
@@ -81,9 +93,9 @@ app.importSave = async () => {
   const text = await store.pickFile();
   if (!text) return;
   const r = sim.load(text);
-  if (r === 0) { resetView(); ui.toast('Save imported'); app.saveNow(); } else ui.toast(['', 'That file is not a valid save', 'Not a Hearthsim save file', 'Save version not supported'][r] || 'Import failed');
+  if (r === 0) { saveBlocked = false; resetView(); ui.toast('Save imported'); app.saveNow(); } else ui.toast(['', 'That file is not a valid save', 'Not a Hearthsim save file', 'Save version not supported', 'Save was made with different game content (mod?)'][r] || 'Import failed');
 };
-app.newGame = () => { sim.init(newSeed()); S.sel = 0; resetView(); app.saveNow(); ui.toast('New game started'); };
+app.newGame = () => { saveBlocked = false; sim.init(newSeed()); S.sel = 0; resetView(); app.saveNow(); ui.toast('New game started'); };
 app.loadMod = async () => {
   const text = await store.pickFile();
   if (!text) return;
@@ -110,6 +122,7 @@ function handleEvents(evs) {
       case EV.STUCK: ui.toast(`${name(e.a)} got stuck; recovered by teleport (logged)`); console.warn('stuck recovery', e); break;
       case EV.LEAVE: ui.toast(`${name(e.a)} left for ${app.layout.sims[e.a]?.job === 'School' ? 'school' : 'work'}`); break;
       case EV.HOME: ui.toast(`${name(e.a)} is home`); break;
+      case EV.CMDLOG_FULL: ui.toast('Replay log is full; replay from seed will diverge from here'); console.warn('cmd_log cap reached', e); break;
       case EV.NEWDAY: break;
       case EV.BUILD: audio.play('build'); break;
       case EV.REJECT: if (e.b !== 4 && e.b !== 1 || mine) { if (mine || e.a < 0) audio.play('reject', .6); if (e.a >= 0 && e.b !== 4) ui.toast(`${name(e.a)} ${REASON[e.b] || "can't do that"}`); else if (e.a < 0) ui.toast(e.b === 3 ? "Can't afford that" : "Can't build there"); } break;

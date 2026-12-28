@@ -151,9 +151,27 @@ pub struct ObjDef {
     pub interactions: Vec<InterDef>,
 }
 
+pub const SUPPORTED_DEFS_VERSION: u32 = 1;
+
+/// FNV-1a 64 over bytes. A fingerprint for identity checks (defs, state),
+/// not a cryptographic hash.
+pub fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
 #[derive(Deserialize, Clone, Debug)]
 pub struct Defs {
     pub version: u32,
+    /// Fingerprint of the canonical defs JSON this was parsed from.
+    /// Saves record it so a save made under different content is refused
+    /// instead of silently dropping objects whose definitions vanished.
+    #[serde(skip)]
+    pub fingerprint: String,
     pub floors: Vec<FloorDef>,
     pub build: BuildPrices,
     pub buffs: Vec<BuffDef>,
@@ -168,7 +186,18 @@ pub const DEFAULT_DEFS: &str = include_str!("../../web/defs.json");
 
 impl Defs {
     pub fn parse(json: &str) -> Result<Defs, String> {
-        let mut d: Defs = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        // Canonicalize through Value (object keys sort) so the fingerprint
+        // depends on content, not whitespace or key order in the source file.
+        let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let fp = format!("{:016x}", fingerprint(v.to_string().as_bytes()));
+        let mut d: Defs = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        if d.version != SUPPORTED_DEFS_VERSION {
+            return Err(format!(
+                "unsupported defs version {} (expected {})",
+                d.version, SUPPORTED_DEFS_VERSION
+            ));
+        }
+        d.fingerprint = fp;
         d.resolve()?;
         Ok(d)
     }
@@ -188,6 +217,18 @@ impl Defs {
         self.jobs.iter().find(|j| j.id == id)
     }
     fn resolve(&mut self) -> Result<(), String> {
+        if self.household.is_empty() || self.skills.is_empty() || self.floors.is_empty() {
+            return Err("defs must define household, skills and floors".into());
+        }
+        if self.objects.iter().any(|o| o.w < 1 || o.h < 1) {
+            return Err("object dimensions must be positive".into());
+        }
+        if self.buffs.iter().any(|b| b.minutes == 0) {
+            return Err("buff minutes must be positive".into());
+        }
+        if self.jobs.iter().any(|j| j.levels.is_empty()) {
+            return Err("job must define at least one level".into());
+        }
         let skills = self.skills.clone();
         let buffs: Vec<String> = self.buffs.iter().map(|b| b.id.clone()).collect();
         let sk = |s: &str| skills.iter().position(|k| k == s).ok_or(format!("unknown skill {s}"));
